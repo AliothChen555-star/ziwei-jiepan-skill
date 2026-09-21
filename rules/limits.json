@@ -1,0 +1,48 @@
+{
+  "version": "基础岁运-v1.0.0",
+  "verified_date": "2026-09-16",
+  "sources": [
+    "https://docs.iztro.com/posts/horoscope",
+    "https://github.com/SylarLong/iztro/blob/v2.6.1/src/astro/palace.ts",
+    "https://github.com/SylarLong/iztro/blob/v2.6.1/src/utils/index.ts",
+    "https://github.com/SylarLong/iztro/blob/v2.6.1/src/astro/FunctionalAstrolabe.ts",
+    "https://github.com/SylarLong/iztro/blob/v2.6.1/src/star/horoscopeStar.ts",
+    "https://github.com/SylarLong/iztro/blob/v2.6.1/src/star/location.ts"
+  ],
+  "age_basis": "虚岁",
+  "default_age_boundary": "lunar_new_year",
+  "default_year_boundary": "lunar_new_year",
+  "yang_stems": ["甲", "丙", "戊", "庚", "壬"],
+  "minor_start": {
+    "寅": "辰", "午": "辰", "戌": "辰",
+    "申": "戌", "子": "戌", "辰": "戌",
+    "巳": "未", "酉": "未", "丑": "未",
+    "亥": "丑", "卯": "丑", "未": "丑"
+  },
+  "lucun": {
+    "甲": "寅", "乙": "卯", "丙": "巳", "丁": "午", "戊": "巳",
+    "己": "午", "庚": "申", "辛": "酉", "壬": "亥", "癸": "子"
+  },
+  "kui_yue": {
+    "甲": ["丑", "未"], "乙": ["子", "申"], "丙": ["亥", "酉"],
+    "丁": ["亥", "酉"], "戊": ["丑", "未"], "己": ["子", "申"],
+    "庚": ["丑", "未"], "辛": ["午", "寅"], "壬": ["卯", "巳"],
+    "癸": ["卯", "巳"]
+  },
+  "chang_qu": {
+    "甲": ["巳", "酉"], "乙": ["午", "申"], "丙": ["申", "午"],
+    "丁": ["酉", "巳"], "戊": ["申", "午"], "己": ["酉", "巳"],
+    "庚": ["亥", "卯"], "辛": ["子", "寅"], "壬": ["寅", "子"],
+    "癸": ["卯", "亥"]
+  },
+  "tianma": {
+    "寅": "申", "午": "申", "戌": "申",
+    "申": "寅", "子": "寅", "辰": "寅",
+    "巳": "亥", "酉": "亥", "丑": "亥",
+    "亥": "巳", "卯": "巳", "未": "巳"
+  },
+  "nianjie": {
+    "子": "戌", "丑": "酉", "寅": "申", "卯": "未", "辰": "午", "巳": "巳",
+    "午": "辰", "未": "卯", "申": "寅", "酉": "丑", "戌": "子", "亥": "亥"
+  }
+}

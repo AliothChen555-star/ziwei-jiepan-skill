@@ -1,0 +1,15 @@
+{
+  "version": "四化基础辅星-v1.0.0",
+  "coordinate": "寅起零基，顺地支递增",
+  "stars": {
+    "左辅": {"input": "lunar_month", "base": "辰", "direction": 1, "offset": -1, "formula": "辰宫起正月，顺数生月"},
+    "右弼": {"input": "lunar_month", "base": "戌", "direction": -1, "offset": -1, "formula": "戌宫起正月，逆数生月"},
+    "文昌": {"input": "hour_index", "base": "戌", "direction": -1, "offset": 0, "formula": "戌宫起子时，逆数生时"},
+    "文曲": {"input": "hour_index", "base": "辰", "direction": 1, "offset": 0, "formula": "辰宫起子时，顺数生时"}
+  },
+  "sources": [
+    "https://github.com/SylarLong/iztro/blob/v2.6.1/src/star/location.ts",
+    "https://docs.iztro.com/learn/setup"
+  ],
+  "verified_date": "2026-09-16"
+}
