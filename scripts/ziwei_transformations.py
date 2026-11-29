@@ -1,4 +1,4 @@
-"""十四主星及左辅右弼、文昌文曲的十干四化落宫。"""
+"""十四主星及左辅右弼、文昌文曲的十干四化与宫干飞化/自化。"""
 import json
 from pathlib import Path
 
@@ -11,7 +11,7 @@ with (Path(__file__).resolve().parents[1] / 'rules' / 'auxiliary_stars.json').op
 
 
 def auxiliary_positions(lunar_month, hour_index):
-    """补足十干四化会用到的左辅、右弼、文昌、文曲。"""
+    """左辅、右弼、文昌、文曲定位。"""
     if not 1 <= lunar_month <= 12 or not 0 <= hour_index <= 11:
         raise ValueError('辅星定位要求农历月为1至12、时辰索引为0至11')
     inputs = {'lunar_month': lunar_month, 'hour_index': hour_index}
@@ -23,9 +23,7 @@ def auxiliary_positions(lunar_month, hour_index):
     return result
 
 
-def transformations_for_stem(stem, star_positions, scope):
-    if scope not in ('natal', 'decadal', 'minor_limit', 'yearly', 'palace'):
-        raise ValueError('四化 scope 须为 natal、decadal、minor_limit、yearly 或 palace')
+def transformations_for_stem(stem, star_positions, name_by_index):
     if stem not in TRANSFORMATION_RULES['table']:
         raise ValueError('四化天干须为甲至癸')
     result = []
@@ -34,75 +32,66 @@ def transformations_for_stem(stem, star_positions, scope):
         if star not in star_positions:
             raise ValueError(f'四化原星缺少落宫：{stem}干{star}化{transformation}')
         index = star_positions[star]
-        result.append({
-            'scope': scope, '天干': stem, '四化': transformation, '原星': star,
-            'palace_index': index, '宫位': index + 1, '地支': BRANCHES[index],
-            'rule_version': TRANSFORMATION_RULES['version'],
-            '释义边界': TRANSFORMATION_RULES['meanings'][transformation]
-        })
+        item = {
+            '四化': transformation,
+            '原星': star,
+            '地支': BRANCHES[index],
+            '本命宫': name_by_index[index],
+        }
+        if transformation == '忌':
+            clash = (index + 6) % 12
+            item['忌冲'] = f"{name_by_index[clash]}({BRANCHES[clash]})"
+        result.append(item)
     return result
 
 
 def palace_flying_transformations(palaces, star_positions):
     name_by_index = {BRANCHES.index(palace['地支']): palace['宫名'] for palace in palaces}
     edges = []
+    self_list = []
     for palace in palaces:
         source_index = BRANCHES.index(palace['地支'])
-        for item in transformations_for_stem(palace['宫干'], star_positions, 'palace'):
-            target_index = item['palace_index']
+        for item in transformations_for_stem(palace['宫干'], star_positions, name_by_index):
+            target_index = BRANCHES.index(item['地支'])
+            is_self = source_index == target_index
             edge = {
-                **item,
-                'source_palace': {
-                    '宫名': palace['宫名'], '宫干': palace['宫干'], '地支': palace['地支'],
-                    'palace_index': source_index, '宫位': source_index + 1
-                },
-                'target_palace': {
-                    '宫名': name_by_index[target_index], '地支': BRANCHES[target_index],
-                    'palace_index': target_index, '宫位': target_index + 1
-                },
-                'self_transform': source_index == target_index,
-                'flying_transform': source_index != target_index,
-                'calculation_trace': f"{palace['宫名']}宫干{palace['宫干']}使{item['原星']}化{item['四化']}"
+                '发出宫': f"{palace['宫名']}({palace['宫干']}{palace['地支']})",
+                '四化': item['四化'],
+                '原星': item['原星'],
+                '落宫': f"{item['本命宫']}({item['地支']})",
+                '自化': is_self,
             }
-            if item['四化'] == '忌':
-                clash_index = (target_index + 6) % 12
-                edge['忌冲宫'] = {
-                    '宫名': name_by_index[clash_index], '地支': BRANCHES[clash_index],
-                    'palace_index': clash_index, '宫位': clash_index + 1
-                }
+            if '忌冲' in item:
+                edge['忌冲'] = item['忌冲']
             edges.append(edge)
-    return {
-        'status': 'available', 'scope': 'palace',
-        'rule_version': TRANSFORMATION_RULES['version'], 'edges': edges,
-        'self_transformations': [edge for edge in edges if edge['self_transform']],
-        'sources': TRANSFORMATION_RULES['sources']
+            if is_self:
+                self_item = {
+                    '宫名': palace['宫名'],
+                    '地支': palace['地支'],
+                    '原星': item['原星'],
+                    '四化': item['四化'],
+                }
+                if '忌冲' in item:
+                    self_item['忌冲'] = item['忌冲']
+                self_list.append(self_item)
+    return {'自化': self_list, '宫干飞化': edges}
+
+
+def calculate_transformations(birth_stem, star_positions, limits, palaces, *, include_flying=False):
+    name_by_index = {BRANCHES.index(palace['地支']): palace['宫名'] for palace in palaces}
+    decadal = limits['大限']['当前']
+    decadal_items = (transformations_for_stem(decadal['宫干'], star_positions, name_by_index)
+                     if decadal.get('status') == 'available' else [])
+    minor_stem = limits['小限']['宫干']
+    year_stem = limits['流年']['天干']
+    flying = palace_flying_transformations(palaces, star_positions)
+    result = {
+        '生年四化': {'天干': birth_stem, '项': transformations_for_stem(birth_stem, star_positions, name_by_index)},
+        '大限四化': {'天干': decadal.get('宫干'), '项': decadal_items},
+        '小限四化': {'天干': minor_stem, '项': transformations_for_stem(minor_stem, star_positions, name_by_index)},
+        '流年四化': {'天干': year_stem, '项': transformations_for_stem(year_stem, star_positions, name_by_index)},
+        '自化': flying['自化'],
     }
-
-
-def calculate_transformations(birth_stem, star_positions, limits, palaces):
-    decadal = limits['decadal']['active']
-    decadal_items = (transformations_for_stem(decadal['宫干'], star_positions, 'decadal')
-                     if decadal['status'] == 'available' else [])
-    minor_stem = limits['minor_limit']['宫干']
-    year_stem = limits['yearly']['天干']
-    def layer(status, stem, items, source_layer, **extra):
-        return {
-            'status': status, '天干': stem, 'source_layer': source_layer,
-            'rule_version': TRANSFORMATION_RULES['version'], 'items': items, **extra
-        }
-
-    palace_flying = palace_flying_transformations(palaces, star_positions)
-    return {
-        'status': 'available', 'rule_version': TRANSFORMATION_RULES['version'],
-        'natal': layer('available', birth_stem,
-                       transformations_for_stem(birth_stem, star_positions, 'natal'), 'birth_year'),
-        'decadal': layer('available' if decadal_items else 'childhood',
-                         decadal.get('宫干'), decadal_items, 'decadal_palace'),
-        'minor_limit': layer('available', minor_stem,
-                             transformations_for_stem(minor_stem, star_positions, 'minor_limit'),
-                             'minor_limit_palace', field='palace_stem_transformations'),
-        'yearly': layer('available', year_stem,
-                        transformations_for_stem(year_stem, star_positions, 'yearly'), 'target_year'),
-        'palace_flying': palace_flying,
-        'sources': TRANSFORMATION_RULES['sources']
-    }
+    if include_flying:
+        result['宫干飞化'] = flying['宫干飞化']
+    return result

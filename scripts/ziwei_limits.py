@@ -1,12 +1,11 @@
-"""大限、小限、流年与流曜。宫位坐标固定为寅=0，顺地支递增。"""
+"""大限、小限、流年、流曜与流年斗君流月。宫位坐标固定为寅=0，顺地支递增。"""
 import json
-from datetime import datetime
 from pathlib import Path
 
 from lunar_python import Solar
 
 BRANCHES = '寅卯辰巳午未申酉戌亥子丑'
-STEMS = '甲乙丙丁戊己庚辛壬癸'
+ZODIAC = '子丑寅卯辰巳午未申酉戌亥'
 PALACE_NAMES = ['命宫', '兄弟', '夫妻', '子女', '财帛', '疾厄',
                 '迁移', '仆役', '官禄', '田宅', '福德', '父母']
 
@@ -18,10 +17,9 @@ def _lunar(dt):
     return Solar.fromYmdHms(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second).getLunar()
 
 
-def _overlay(origin_index):
-    names = {(origin_index - offset) % 12: name for offset, name in enumerate(PALACE_NAMES)}
-    return [{'palace_index': index, '宫位': index + 1, '地支': BRANCHES[index],
-             '宫名': names[index]} for index in range(12)]
+def _overlay_map(origin_index):
+    """返回 {宫名: 地支} 的紧凑叠宫映射。"""
+    return {name: BRANCHES[(origin_index - offset) % 12] for offset, name in enumerate(PALACE_NAMES)}
 
 
 def _natal_name_map(ming_index):
@@ -70,84 +68,97 @@ def _flow_stars(stem, branch, scope):
         prefix + '禄': lu, prefix + '羊': BRANCHES[(lu_index + 1) % 12],
         prefix + '陀': BRANCHES[(lu_index - 1) % 12], prefix + '马': LIMIT_RULES['tianma'][branch]
     }
-    zodiac = '子丑寅卯辰巳午未申酉戌亥'
-    hongluan = BRANCHES[(BRANCHES.index('卯') - zodiac.index(branch)) % 12]
+    hongluan = BRANCHES[(BRANCHES.index('卯') - ZODIAC.index(branch)) % 12]
     locations[prefix + '鸾'] = hongluan
     locations[prefix + '喜'] = BRANCHES[(BRANCHES.index(hongluan) + 6) % 12]
     if scope == 'yearly':
         locations['年解'] = LIMIT_RULES['nianjie'][branch]
-    return [{'星曜': name, '地支': position, 'palace_index': BRANCHES.index(position),
-             '宫位': BRANCHES.index(position) + 1, 'scope': scope}
-            for name, position in locations.items()]
+    return locations
+
+
+def yearly_months(yearly_index, birth_lunar_month, birth_hour_index, name_by_index):
+    """以流年太岁宫逆数生月、顺数生时定斗君（正月），顺排十二流月。"""
+    doujun_index = (yearly_index - (birth_lunar_month - 1) + birth_hour_index) % 12
+    months = []
+    for month in range(1, 13):
+        idx = (doujun_index + month - 1) % 12
+        months.append({'农历月': month, '地支': BRANCHES[idx], '本命宫': name_by_index[idx]})
+    return BRANCHES[doujun_index], months
 
 
 def calculate_limits(birth_dt, target_dt, gender, ming_index, bureau_number, palace_stems,
-                     *, age_boundary='lunar_new_year', year_boundary='lunar_new_year'):
+                     *, birth_lunar_month=None, birth_hour_index=None,
+                     age_boundary='lunar_new_year', year_boundary='lunar_new_year'):
     target_dt = _normalize_target(birth_dt, target_dt)
     birth_lunar = _lunar(birth_dt)
     age = nominal_age(birth_dt, target_dt, age_boundary)
     birth_stem, birth_branch = birth_lunar.getYearGan(), birth_lunar.getYearZhi()
     direction = 1 if ((birth_stem in LIMIT_RULES['yang_stems']) == (gender == '男')) else -1
     name_by_index = _natal_name_map(ming_index)
+
     decades = []
     for sequence in range(12):
         index = (ming_index + direction * sequence) % 12
         start = bureau_number + 10 * sequence
-        stem, branch = palace_stems[index], BRANCHES[index]
         decades.append({
-            '序号': sequence + 1, 'palace_index': index, '宫位': index + 1,
+            '序号': sequence + 1,
             '宫名': name_by_index[index],
-            '宫干': stem, '地支': branch, '虚岁范围': [start, start + 9],
-            '公历年近似参考范围': [birth_lunar.getYear() + start - 1,
-                                  birth_lunar.getYear() + start + 8],
-            '流曜': _flow_stars(stem, branch, 'decadal')
+            '宫干': palace_stems[index],
+            '地支': BRANCHES[index],
+            '虚岁范围': [start, start + 9],
+            '公历年参考': [birth_lunar.getYear() + start - 1, birth_lunar.getYear() + start + 8],
         })
+
     current_decade = next((item for item in decades if item['虚岁范围'][0] <= age <= item['虚岁范围'][1]), None)
     if current_decade is None:
         active_decadal = {
             'status': 'childhood' if age < bureau_number else 'out_of_range',
-            '中文状态': '童限/未入首限' if age < bureau_number else '超出十二限范围',
-            '虚岁': age
+            '说明': '童限/未入首限' if age < bureau_number else '超出十二限范围',
+            '虚岁': age,
         }
     else:
-        active_decadal = dict(current_decade, status='available',
-                              十二宫=_overlay(current_decade['palace_index']))
+        idx = BRANCHES.index(current_decade['地支'])
+        active_decadal = {
+            **current_decade,
+            'status': 'available',
+            '十二宫': _overlay_map(idx),
+            '流曜': _flow_stars(current_decade['宫干'], current_decade['地支'], 'decadal'),
+        }
 
     minor_start = BRANCHES.index(LIMIT_RULES['minor_start'][birth_branch])
     minor_direction = 1 if gender == '男' else -1
     minor_index = (minor_start + minor_direction * (age - 1)) % 12
     minor = {
-        'status': 'available', '虚岁': age, '一岁起宫': BRANCHES[minor_start],
+        '虚岁': age,
         '方向': '顺行' if minor_direction == 1 else '逆行',
-        'palace_index': minor_index, '宫位': minor_index + 1,
-        '地支': BRANCHES[minor_index], '宫名': name_by_index[minor_index],
-        '宫干': palace_stems[minor_index], '十二宫': _overlay(minor_index),
-        '流曜': [], '说明': '小限不另起流曜；宫干四化在四化层单列。'
+        '宫干': palace_stems[minor_index],
+        '地支': BRANCHES[minor_index],
+        '本命宫': name_by_index[minor_index],
     }
 
     year_stem, year_branch = _year_ganzhi(target_dt, year_boundary)
     yearly_index = BRANCHES.index(year_branch)
     yearly = {
-        'status': 'available', '干支': year_stem + year_branch, '天干': year_stem,
-        '地支': year_branch, 'palace_index': yearly_index, '宫位': yearly_index + 1,
-        '本命宫名': name_by_index[yearly_index],
-        '十二宫': _overlay(yearly_index), '流曜': _flow_stars(year_stem, year_branch, 'yearly')
+        '干支': year_stem + year_branch,
+        '天干': year_stem,
+        '地支': year_branch,
+        '本命宫': name_by_index[yearly_index],
+        '十二宫': _overlay_map(yearly_index),
+        '流曜': _flow_stars(year_stem, year_branch, 'yearly'),
     }
+    if birth_lunar_month is not None and birth_hour_index is not None:
+        doujun, months = yearly_months(yearly_index, birth_lunar_month, birth_hour_index, name_by_index)
+        yearly['斗君'] = doujun
+        yearly['流月'] = months
 
     return {
-        'status': 'available', 'rule_version': LIMIT_RULES['version'],
-        'target_date': target_dt.isoformat(), 'age_basis': '虚岁',
-        'age_boundary': age_boundary, 'year_boundary': year_boundary, 'nominal_age': age,
-        'decadal': {
-            'status': 'available', '方向': '顺行' if direction == 1 else '逆行',
-            '首限虚岁': bureau_number, '列表': decades, 'active': active_decadal
+        '目标时间': target_dt.isoformat(),
+        '虚岁': age,
+        '大限': {
+            '方向': '顺行' if direction == 1 else '逆行',
+            '当前': active_decadal,
+            '全部': decades,
         },
-        'minor_limit': minor,
-        'yearly': yearly,
-        'calculation_trace': {
-            '生年干支': birth_stem + birth_branch, '大限方向步长': direction,
-            '小限方向步长': minor_direction, '小限一岁起宫索引': minor_start,
-            '目标流年干支': year_stem + year_branch
-        },
-        'sources': LIMIT_RULES['sources']
+        '小限': minor,
+        '流年': yearly,
     }
